@@ -39,6 +39,16 @@ const getCallCreditForSeconds = (seconds, rate = 1) => {
 /** Per-student rate on a direct call, clamped to the billable range. */
 const clampCreditRate = (rate) => Math.min(Math.max(Number(rate) || 1, 0.1), 1);
 
+/** Remaining direct-class allowance, measured from the server's billing start. */
+const getCallRemainingMs = (session, availableCredit, now = Date.now()) => {
+  if (session.endTime != null) return 0;
+  const startTime = Number(session.startTime);
+  if (!Number.isFinite(startTime)) return null;
+  const credit = Math.max(Number(availableCredit) || 0, 0);
+  const blocks = Math.floor(credit / clampCreditRate(session.creditRate));
+  return Math.max(0, blocks * 10_000 - Math.max(0, now - startTime));
+};
+
 /**
  * How much of a call the student's credit actually covers.
  *
@@ -108,6 +118,7 @@ module.exports = {
   getRoomCallCreditRate,
   getCallCreditForSeconds,
   getBillableCallSeconds,
+  getCallRemainingMs,
   clampCreditRate,
   WITHDRAW_RATES: {
     earning: TEACHER_WITHDRAW_EARNING_RATE,

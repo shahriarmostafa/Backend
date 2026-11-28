@@ -486,28 +486,37 @@ module.exports = ({
 
     if (paymentType === "new-package") {
       const startDate = new Date();
-      const expiryDate = new Date(startDate);
+      const existingPackage = await activepackages.findOne({ uid });
+      const carryOver = existingPackage?.isActive === true &&
+        new Date(existingPackage.expiryDate) > startDate &&
+        existingPackage.category === category && existingPackage.type === type;
+      const expiryDate = carryOver ? new Date(existingPackage.expiryDate) : new Date(startDate);
       expiryDate.setHours(expiryDate.getHours() + Number(durationDays));
 
+      const update = {
+        $set: {
+          uid,
+          packageName,
+          startDate: carryOver ? existingPackage.startDate || startDate.toISOString() : startDate.toISOString(),
+          expiryDate: expiryDate.toISOString(),
+          isActive: true,
+          paymentStatus: "approved",
+          purchasedAt: new Date(),
+          category,
+          type,
+          isUnlimited: Boolean(isUnlimited || (carryOver && existingPackage.isUnlimited)),
+        },
+      };
+      if (carryOver) {
+        // Buying another catalogue package must not discard the last valid
+        // credit or overwrite charges made while checkout was open.
+        update.$inc = { credit: Number(credit), totalCredit: Number(credit), price: Number(price) };
+      } else {
+        Object.assign(update.$set, { credit: Number(credit), totalCredit: Number(credit), price: Number(price) });
+      }
       await activepackages.updateOne(
         { uid },
-        {
-          $set: {
-            uid,
-            packageName,
-            startDate: startDate.toISOString(),
-            expiryDate: expiryDate.toISOString(),
-            credit: Number(credit),
-            totalCredit: Number(credit),
-            isActive: true,
-            paymentStatus: "approved",
-            purchasedAt: new Date(),
-            category,
-            type,
-            isUnlimited: Boolean(isUnlimited),
-            price: Number(price),
-          },
-        },
+        update,
         { upsert: true }
       );
     } else if (paymentType === "extension") {

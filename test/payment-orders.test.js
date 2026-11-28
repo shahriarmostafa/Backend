@@ -114,3 +114,37 @@ test("a cancelled checkout is reported as cancelled, not success", async () => {
   assert.equal(res.body.status, "cancelled");
   assert.equal(db.collection("activePackages")._all()[0].credit, 100);
 });
+
+test("a new paid package preserves the last valid credit and time exactly once", async () => {
+  const metadata = JSON.parse(paidResult()[0].value1);
+  metadata.paymentType = "new-package";
+  metadata.packageName = "Next Package";
+  const { db, handler } = setup(paidResult({ value1: JSON.stringify(metadata) }));
+  const expiry = new Date(Date.now() + 86400000).toISOString();
+  await db.collection("activePackages").updateOne({ uid: "student-1" }, { $set: { credit: 1, isActive: true, category: "school", type: "bangla_medium", expiryDate: expiry } });
+  const ipn = handler("get", "/ipn");
+  await call(ipn, { query: { order_id: ORDER } });
+  await call(ipn, { query: { order_id: ORDER } });
+  const pkg = db.collection("activePackages")._all()[0];
+  assert.equal(pkg.credit, 501);
+  assert.equal(pkg.packageName, "Next Package");
+  assert.equal(new Date(pkg.expiryDate).getTime(), new Date(expiry).getTime() + 24 * 3600000);
+});
+
+test("a new package does not restore expired credits", async () => {
+  const metadata = JSON.parse(paidResult()[0].value1);
+  metadata.paymentType = "new-package";
+  const { db, handler } = setup(paidResult({ value1: JSON.stringify(metadata) }));
+  await db.collection("activePackages").updateOne({ uid: "student-1" }, { $set: { isActive: true, category: "school", type: "bangla_medium", expiryDate: new Date(Date.now() - 86400000).toISOString() } });
+  await call(handler("get", "/ipn"), { query: { order_id: ORDER } });
+  assert.equal(db.collection("activePackages")._all()[0].credit, 500);
+});
+
+test("a new package cannot convert credit from a different study profile", async () => {
+  const metadata = JSON.parse(paidResult()[0].value1);
+  metadata.paymentType = "new-package";
+  const { db, handler } = setup(paidResult({ value1: JSON.stringify(metadata) }));
+  await db.collection("activePackages").updateOne({ uid: "student-1" }, { $set: { isActive: true, category: "university", type: "english_medium" } });
+  await call(handler("get", "/ipn"), { query: { order_id: ORDER } });
+  assert.equal(db.collection("activePackages")._all()[0].credit, 500);
+});

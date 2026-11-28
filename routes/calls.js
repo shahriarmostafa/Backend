@@ -9,6 +9,7 @@ const {
   getRoomCallCreditRate,
   getCallCreditForSeconds,
   getBillableCallSeconds,
+  getCallRemainingMs,
   clampCreditRate,
 } = require("../utils/moneyHelpers");
 const { requireParty, resolveActor } = require("../utils/actor");
@@ -24,6 +25,12 @@ const RING_THROTTLE_MS = 15 * 1000;
 
 module.exports = ({ userCollection, activepackages, databaseinmongo, client, studyRooms, courses, admin }) => {
   const router = Router();
+
+  const getCallAllowance = async (session) => {
+    if (!session?.studentId || session.roomId || session.courseId) return {};
+    const pkg = await activepackages.findOne({ uid: session.studentId }, { projection: { credit: 1 } });
+    return { remainingMs: getCallRemainingMs(session, pkg?.credit) };
+  };
 
   router.post("/api/calls/check-availability", async (req, res) => {
     try {
@@ -85,11 +92,11 @@ module.exports = ({ userCollection, activepackages, databaseinmongo, client, stu
       const callSession = databaseinmongo.collection("callSession");
       // A second /start-call for the same session (the other side) must name the
       // same people; it can't re-point a session at someone else.
-      const existing = await callSession.findOne({ sessionId }, { projection: { studentId: 1, teacherId: 1 } });
+      const existing = await callSession.findOne({ sessionId });
       if (existing) {
         const caller = await requireParty(req, res, [existing.studentId, existing.teacherId], req.body.callerId);
         if (!caller) return;
-        return res.status(200).json({ success: false, message: "Call session already exists" });
+        return res.status(200).json({ success: false, message: "Call session already exists", ...(await getCallAllowance(existing)) });
       }
 
       const caller = await requireParty(req, res, [studentId, teacherId], req.body.callerId);
@@ -178,9 +185,9 @@ module.exports = ({ userCollection, activepackages, databaseinmongo, client, stu
             dedupeKey: `room-class-started:${roomId}:${sharedRoomCallId || sessionId}`,
           });
         }
-        return res.status(201).json({ success: true, message: "Call session created" });
+        return res.status(201).json({ success: true, message: "Call session created", ...(await getCallAllowance(await callSession.findOne({ sessionId }))) });
       } else {
-        return res.status(200).json({ success: false, message: "Call session already exists" });
+        return res.status(200).json({ success: false, message: "Call session already exists", ...(await getCallAllowance(await callSession.findOne({ sessionId }))) });
       }
     } catch (error) {
       console.error("Error starting call session:", error);
