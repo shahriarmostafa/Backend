@@ -15,6 +15,7 @@ const { requireParty, resolveActor } = require("../utils/actor");
 const { findDirectChatEntry } = require("../utils/chatAccess");
 const { sendPush } = require("../utils/push");
 const courseHelpersModule = require("../utils/courseHelpers");
+const { makeCallAvailability } = require("../utils/callAvailability");
 
 // One ring per student and teacher in this window; a stuck button or a retry
 // loop should not buzz the teacher's phone over and over.
@@ -22,6 +23,21 @@ const RING_THROTTLE_MS = 15 * 1000;
 
 module.exports = ({ userCollection, activepackages, databaseinmongo, client, studyRooms, courses, admin }) => {
   const router = Router();
+
+  router.post("/api/calls/check-availability", async (req, res) => {
+    try {
+      if (!(await resolveActor(req, res, null))) return;
+      const teacherId = req.body?.teacherId;
+      if (typeof teacherId !== "string" || !teacherId || teacherId.includes("/")) {
+        return res.status(400).json({ error: "A valid teacherId is required." });
+      }
+      const check = makeCallAvailability({ firestore: admin.firestore(), callSessions: databaseinmongo.collection("callSession") });
+      res.json(await check(teacherId));
+    } catch (error) {
+      console.error("Could not check teacher call availability:", error);
+      res.status(503).json({ error: "Could not check whether the teacher is available. Please try again." });
+    }
+  });
 
   // Whether a student's enrollment covers this course class.
   const courseHelpers = courseHelpersModule.makeCourseHelpers({ userCollection, activepackages, databaseinmongo, courses });
