@@ -53,7 +53,10 @@ app.use(auth.gate);
 // whiteboard and call tokens check call membership, so they mount once Mongo is up (see run())
 app.use(require("./routes/notifications")());
 
-const uri = `mongodb+srv://ssmustafasahir:${process.env.PASSWORD_DB}@cluster0.c6fvj.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
+// Atlas exports a complete URI, including its cluster and encoded credentials.
+// Keep the old connection working until the deployment's environment is updated.
+const uri = process.env.MONGODB_URI?.trim() ||
+  `mongodb+srv://${encodeURIComponent(process.env.USERNAME_DB || "ssmustafasahir")}:${encodeURIComponent(process.env.PASSWORD_DB || "")}@cluster0.c6fvj.mongodb.net/?retryWrites=true&w=majority&appName=Cluster0`;
 
 const client = new MongoClient(uri, {
   serverApi: {
@@ -67,7 +70,7 @@ async function run() {
   try {
     await client.connect();
 
-    const db = client.db("PoperL");
+    const db = client.db(process.env.MONGODB_DB_NAME?.trim() || "PoperL");
 
     // the owner gate reads from Mongo, so hand it the connection
     auth.setDatabase(db);

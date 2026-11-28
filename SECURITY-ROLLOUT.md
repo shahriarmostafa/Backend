@@ -13,7 +13,7 @@ private. Rotate at the provider — untracking the file does not undo exposure.
 | Secret | Where to rotate |
 | --- | --- |
 | `VITE_private_key` + service-account fields | Firebase Console → Project settings → Service accounts → generate a new private key, then delete the old one |
-| `USERNAME_DB` / `PASSWORD_DB` | MongoDB Atlas → Database Access → edit user password |
+| `MONGODB_URI` (or legacy `USERNAME_DB` / `PASSWORD_DB`) | MongoDB Atlas → Database Access → edit user password |
 | `SP_USERNAME` / `SP_PASSWORD` | ShurjoPay merchant panel |
 | `APP_CERTIFICATE` | Agora Console → project → regenerate certificate |
 | `VITE_SUPABASE_ANON_KEY` | Supabase → Project settings → API |
@@ -25,6 +25,21 @@ the whole Firebase project regardless of any change in this codebase.
 `.env` is now untracked, but it still exists in history. If this repo is public,
 or ever was, rewrite history (`git filter-repo --path .env --invert-paths`) and
 force-push after rotating. Rotation alone is enough for a private repo.
+
+## MongoDB connection
+
+Set `MONGODB_URI` in the backend's deployment environment and in the local
+`Backend/.env`. Use the complete value from Atlas, including its credentials.
+`MONGODB_DB_NAME` selects the application database and defaults to `PoperL`
+(case-sensitive). The URI takes precedence over the legacy
+`USERNAME_DB` / `PASSWORD_DB` connection; those old variables can be removed
+after the new URI is configured.
+
+The student app, APK, and owner website connect through the API and need no
+MongoDB environment variables. Never put this URI in a `VITE_` variable.
+Switching clusters does not copy application data: import the existing
+database if users, subscriptions, packages, and chats must be preserved.
+The app reads profiles from `userCollection`, not `users`.
 
 ## Deploy sequence
 
