@@ -1,0 +1,13 @@
+[
+  {
+    "AllowedOrigins": [
+      "https://app.poperl.com",
+      "https://localhost",
+      "http://localhost",
+      "capacitor://localhost",
+      "http://localhost:5173"
+    ],
+    "AllowedMethods": ["GET", "HEAD"],
+    "MaxAgeSeconds": 3600
+  }
+]
