@@ -1,6 +1,7 @@
 const { DEFAULT_STALE_AFTER_MS } = require("./sessionReaper");
+const { RING_TIMEOUT_MS } = require("./callConstants");
 
-const RING_EXPIRY_MS = 60 * 1000;
+const RING_EXPIRY_MS = RING_TIMEOUT_MS + 10 * 1000;
 const STARTUP_GRACE_MS = 2 * 60 * 1000;
 const milliseconds = (value) => Number(value?.toMillis?.() ?? value) || 0;
 

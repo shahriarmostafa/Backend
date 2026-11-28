@@ -16,6 +16,7 @@ const { findDirectChatEntry } = require("../utils/chatAccess");
 const { sendPush } = require("../utils/push");
 const courseHelpersModule = require("../utils/courseHelpers");
 const { makeCallAvailability } = require("../utils/callAvailability");
+const { RING_TIMEOUT_MS } = require("../utils/callConstants");
 
 // One ring per student and teacher in this window; a stuck button or a retry
 // loop should not buzz the teacher's phone over and over.
@@ -534,10 +535,18 @@ module.exports = ({ userCollection, activepackages, databaseinmongo, client, stu
         return res.status(403).json({ error: "Start a chat with this teacher first." });
       }
 
+      const callSnapshot = await admin.firestore().collection("calls").doc(teacherId).get();
+      const call = callSnapshot.exists ? callSnapshot.data() : null;
+      const expiresAt = Math.min(Number(call?.timestamp) + RING_TIMEOUT_MS, Date.now() + RING_TIMEOUT_MS);
+      if (!call || call.sessionId !== sessionId || call.studentId !== studentId || call.receiverId !== teacherId || call.roomId || call.courseId || call.status !== "ringing" || !Number.isFinite(expiresAt) || expiresAt <= Date.now()) {
+        return res.status(409).json({ error: "This class request is no longer ringing." });
+      }
+
       const rings = databaseinmongo.collection("callRings");
       const recent = await rings.findOne({
         studentId,
         teacherId,
+        sessionId: String(sessionId),
         createdAt: { $gt: new Date(Date.now() - RING_THROTTLE_MS) },
       });
       if (recent) return res.json({ success: true, sent: false, throttled: true });
@@ -552,8 +561,10 @@ module.exports = ({ userCollection, activepackages, databaseinmongo, client, stu
       const studentName = student?.displayName || "A student";
       const sent = await sendPush(admin, teacher.FCMToken, {
         title: "Incoming class",
-        body: `${studentName} is calling you for a class`,
-        data: { type: "incoming_call", callType: "incoming", sessionId, callerName: studentName, path: "/chat" },
+        body: `${studentName} is calling. Tap to open the class request.`,
+        incomingCall: true,
+        expiresAt,
+        data: { type: "incoming_call", callType: "incoming", sessionId, receiverId: teacherId, teacherId, callerName: studentName, expiresAt, path: `/chat?incomingCall=${encodeURIComponent(sessionId)}` },
       });
       res.json({ success: true, sent });
     } catch (err) {

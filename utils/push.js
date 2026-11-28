@@ -9,6 +9,7 @@
  */
 
 const ANDROID_CHANNEL_ID = "high_importance_channel";
+const INCOMING_CALL_CHANNEL_ID = "incoming_classes_v1";
 
 // FCM `data` values must all be strings.
 const stringifyData = (data = {}) =>
@@ -18,7 +19,7 @@ const stringifyData = (data = {}) =>
       .map(([key, value]) => [key, String(value)])
   );
 
-const sendPush = async (admin, token, { title, body, data = {} }) => {
+const sendPush = async (admin, token, { title, body, data = {}, incomingCall = false, expiresAt = null }) => {
   if (!admin || !token) return false;
   try {
     await admin.messaging().send({
@@ -26,9 +27,17 @@ const sendPush = async (admin, token, { title, body, data = {} }) => {
       notification: { title: String(title || "PoperL").slice(0, 120), body: String(body || "").slice(0, 240) },
       android: {
         priority: "high",
-        notification: { sound: "default", channelId: ANDROID_CHANNEL_ID },
+        ...(incomingCall ? { ttl: Math.max(0, expiresAt - Date.now()), collapseKey: "incoming-class" } : {}),
+        notification: {
+          sound: "default",
+          channelId: incomingCall ? INCOMING_CALL_CHANNEL_ID : ANDROID_CHANNEL_ID,
+          ...(incomingCall ? { priority: "max", visibility: "public", tag: "incoming-class" } : {}),
+        },
       },
-      apns: { payload: { aps: { sound: "default", contentAvailable: true } } },
+      apns: {
+        ...(incomingCall ? { headers: { "apns-expiration": String(Math.floor(expiresAt / 1000)), "apns-collapse-id": "incoming-class" } } : {}),
+        payload: { aps: { sound: "default", contentAvailable: true } },
+      },
       data: stringifyData(data),
     });
     return true;
@@ -39,4 +48,4 @@ const sendPush = async (admin, token, { title, body, data = {} }) => {
   }
 };
 
-module.exports = { sendPush, ANDROID_CHANNEL_ID };
+module.exports = { sendPush, ANDROID_CHANNEL_ID, INCOMING_CALL_CHANNEL_ID };

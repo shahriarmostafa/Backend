@@ -24,7 +24,7 @@ const setup = (call, sessions = [], beforeTransaction) => {
 };
 
 test("an expired ring cannot reserve a teacher indefinitely", async () => {
-  const fixture = setup({ ...accepted, status: "ringing", timestamp: NOW - 70_000 });
+  const fixture = setup({ ...accepted, status: "ringing", timestamp: NOW - 110_000 });
   assert.equal((await fixture.check("teacher")).busy, false);
   assert.equal(fixture.record.status, "ended");
 });
@@ -33,6 +33,11 @@ test("a fresh ring still protects the teacher from competing students", async ()
   const fixture = setup({ ...accepted, status: "ringing", timestamp: NOW - 20_000 });
   assert.equal((await fixture.check("teacher")).busy, true);
   assert.equal(fixture.record.status, "ringing");
+});
+
+test("background launch time remains within the ninety-second ringing window", async () => {
+  const fixture = setup({ ...accepted, status: "ringing", timestamp: NOW - 75_000 });
+  assert.equal((await fixture.check("teacher")).busy, true);
 });
 
 test("a long healthy class remains busy based on its heartbeat", async () => {
